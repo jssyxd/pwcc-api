@@ -224,6 +224,39 @@ Environment variables:
 
 The full engine is being packaged as a follow-up release (see Roadmap). The payload schema the UI consumes is fully visible in `app/page.tsx` types.
 
+## PWCC API variant: standalone observation ingestion
+
+This fork adds a deliberately narrow **observation-only** engine. It preserves the dashboard's `weather-report` and `weather-intel` JSON contracts while leaving the existing forecast, market, position and strategy panels in their pre-existing demo/proxy state. It never substitutes an airport: all 41 cities use the canonical `STATION_REGISTRY`, including **KBKF** for Denver.
+
+| Policy | Implemented behaviour |
+| --- | --- |
+| Scheduler | Every hour at `00, 05, 11, 30, 35, 41`, plus a `+2` minute repeat: `00, 02, 05, 07, 11, 13, 30, 32, 35, 37, 41, 43` in `Asia/Shanghai`. The handler skips an invocation more than five minutes late. |
+| Main source | Xweather `batch` requests in groups of at most five exact ICAO stations. Each response records `X-Cost-*` and `X-RateLimit-*` headers in the in-memory health payload. |
+| Fallback | Only [AviationWeather.gov Data API](https://aviationweather.gov/data/api/) is queried, only for stations whose Xweather record is unavailable or older than 69 minutes. It uses a documented `hours=2` METAR query. |
+| Freshness | A report older than 69 minutes is stale. The latest stale exact-station report is retained and explicitly marked; an alternative airport is never used. |
+| Retry / time budget | Each source has up to three retries with three-second backoff, five-second request timeout, and a 60-second handler budget. A single station failure does not block other stations. |
+| Storage | This round intentionally uses **short-lived in-memory state only**. Vercel cold starts or instance replacement erase observations, raw payloads, logs, alerts and daily highs. Persistent storage is a required next-round feature. |
+
+### Configuration and deployment
+
+```bash
+cp .env.example .env.local
+# Set WEATHER_ENGINE_ENABLED=1, XWEATHER_CLIENT_ID and XWEATHER_CLIENT_SECRET
+npm install
+npm run typecheck
+npm run build
+```
+
+Deploying `main` applies `vercel.json` and registers `/api/weather/poll` for the specified minute set. Use the existing Vercel project environment variables for production secrets; never add secrets to the repository. The route `/api/weather/health` exposes the current instance's observations, alert log, structured event log, source attempts and captured cost headers. The dashboard retrieves `weather-report` and `weather-intel` from the same existing route whenever `WEATHER_ENGINE_ENABLED=1`.
+
+> **Quota warning.** With 41 stations and five subrequests per batch, each scheduled run makes nine Xweather batch HTTP requests before any fallback calls. If Xweather bills batch subrequests individually, the chosen schedule would exceed a 15,000-access monthly free allowance. Treat the recorded cost headers and Xweather console usage as authoritative before enabling production Cron. [Xweather batch requests](https://www.xweather.com/docs/weather-api) are not assumed to be free aggregation.
+
+### Deferred next-round work
+
+- Add durable Postgres/KV/Blob storage for long-term raw payload retention, daily highs, alerts and webhook idempotency.
+- Add forecast/model ingestion so standalone live payloads cover all non-observation dashboard panels.
+- Enable Xweather Webhooks only after a separate Webhooks subscription is active and vendor-specific signing/endpoint registration parameters are supplied.
+
 ## If this saved you time
 
 If the backtest data or the source saved you research hours, a star helps other traders find it.
