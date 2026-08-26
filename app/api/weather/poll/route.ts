@@ -12,9 +12,9 @@ function requestIsAuthorized(request: NextRequest): boolean {
 }
 
 /**
- * Vercel Cron entry point. The schedule in vercel.json contains all base and
- * +2 minute slots in Asia/Shanghai wall-clock terms; Vercel itself invokes
- * cron expressions in UTC, therefore the expressions are pre-converted.
+ * Manual or future-external-scheduler entry point. The handler validates the
+ * intended base and +2 minute Asia/Shanghai slots. The current Vercel Hobby
+ * deployment intentionally does not register a high-frequency Cron.
  */
 export async function GET(request: NextRequest) {
   if (!isWeatherEngineEnabled()) {

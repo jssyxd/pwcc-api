@@ -230,7 +230,7 @@ This fork adds a deliberately narrow **observation-only** engine. It preserves t
 
 | Policy | Implemented behaviour |
 | --- | --- |
-| Scheduler | Every hour at `00, 05, 11, 30, 35, 41`, plus a `+2` minute repeat: `00, 02, 05, 07, 11, 13, 30, 32, 35, 37, 41, 43` in `Asia/Shanghai`. The handler skips an invocation more than five minutes late. |
+| Scheduler policy | The manual polling endpoint validates the intended `Asia/Shanghai` slots `00, 02, 05, 07, 11, 13, 30, 32, 35, 37, 41, 43` and skips invocations more than five minutes late. The current Vercel Hobby deployment intentionally registers **no automatic Cron**. |
 | Main source | One Xweather `batch` request targets all 41 exact ICAO stations. It remains disabled until an authenticated 41-station test confirms the account accepts this request and its `X-Cost-*` / console usage are acceptable. |
 | Fallback | Only [AviationWeather.gov Data API](https://aviationweather.gov/data/api/) is queried, only for stations whose Xweather record is unavailable or older than 69 minutes. It uses a documented `hours=2` METAR query. |
 | Freshness | A report older than 69 minutes is stale. The latest stale exact-station report is retained and explicitly marked; an alternative airport is never used. |
@@ -248,9 +248,9 @@ npm run typecheck
 npm run build
 ```
 
-Deploying `main` applies `vercel.json` and registers `/api/weather/poll` for the specified minute set. Use the existing Vercel project environment variables for production secrets; never add secrets to the repository. The route `/api/weather/health` exposes the current instance's observations, alert log, structured event log, source attempts and captured cost headers. The dashboard retrieves `weather-report` and `weather-intel` from the same existing route whenever `WEATHER_ENGINE_ENABLED=1`.
+Deploying `main` exposes the manual `/api/weather/poll` route but intentionally registers **no Vercel Cron**, because the current Hobby plan permits only daily Cron jobs. Use the existing Vercel project environment variables for production secrets; never add secrets to the repository. The route `/api/weather/health` exposes the current instance's observations, alert log, structured event log, source attempts and captured cost headers. The dashboard retrieves `weather-report` and `weather-intel` from the same existing route whenever `WEATHER_ENGINE_ENABLED=1`.
 
-> **Quota gate.** The selected schedule makes 12 full-station batches per hour, or **8,640 batch HTTP requests per 30-day month**. This is below a 15,000-access allowance only if Xweather both permits 41 subrequests in one batch and measures each batch as one acceptable access. Before setting `XWEATHER_BATCH_METERING_VERIFIED=1`, run one authenticated 41-station batch, record `X-Cost-*` headers, and confirm the console usage delta. If subrequests are measured separately, do not enable this schedule. [Xweather batch requests](https://www.xweather.com/docs/weather-api) are not assumed to be free aggregation.
+> **Quota gate.** If a future external scheduler invokes all 12 intended slots per hour, it will make **8,640 full-station batch HTTP requests per 30-day month**. This is below a 15,000-access allowance only if Xweather both permits 41 subrequests in one batch and measures each batch as one acceptable access. Before setting `XWEATHER_BATCH_METERING_VERIFIED=1`, run one authenticated 41-station batch, record `X-Cost-*` headers, and confirm the console usage delta. If subrequests are measured separately, do not enable that schedule. [Xweather batch requests](https://www.xweather.com/docs/weather-api) are not assumed to be free aggregation.
 
 ### Deferred next-round work
 
